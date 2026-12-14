@@ -199,6 +199,14 @@ jobs:
 
           test -x "$ROOT/bin/weston"
 
+          echo "===== STAGED LIBRARY DIRECTORIES ====="
+          find "$ROOT" -type d -print | sort
+
+          WESTON_LIB_DIRS="$(find "$ROOT/lib" -type d -printf '%p:' 2>/dev/null | sed 's/:$//')"
+          export LD_LIBRARY_PATH="$WESTON_LIB_DIRS:${LD_LIBRARY_PATH:-}"
+
+          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
+
           echo "===== WESTON VERSION ====="
           "$ROOT/bin/weston" --version
 
