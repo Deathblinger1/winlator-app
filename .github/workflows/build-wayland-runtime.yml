@@ -166,7 +166,7 @@ jobs:
             -Dsystemd=false \
             -Dremoting=false \
             -Dpipewire=false \
-            -Dshell-desktop=true \
+            -Dshell-desktop=false \
             -Dshell-ivi=false \
             -Dshell-kiosk=false \
             -Dshell-lua=false \
