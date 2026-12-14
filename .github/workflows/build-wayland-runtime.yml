@@ -48,11 +48,62 @@ jobs:
             libcairo2-dev \
             libpango1.0-dev \
             libffi-dev \
-            libexpat1-dev
+            libexpat1-dev \
+            libxml2-dev
+
+      - name: Build and install Wayland 1.24.0
+        run: |
+          set -eux
+          git clone --depth 1 --branch 1.24.0 \
+            https://gitlab.freedesktop.org/wayland/wayland.git wayland-src
+
+          cd wayland-src
+          meson setup build --prefix=/usr/local \
+            --wrap-mode=nofallback -Ddocumentation=false
+
+          ninja -C build -j2
+          sudo ninja -C build install
+          sudo ldconfig
+
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+
+          PC_DIRS="$(find /usr/local -type f -name wayland-client.pc -printf '%h:' | sed 's/:$//')"
+          LIB_DIRS="$(find /usr/local -type f -name 'libwayland-client.so*' -printf '%h:' | sed 's/:$//')"
+
+          test -n "$PC_DIRS"
+          test -n "$LIB_DIRS"
+
+          echo "PKG_CONFIG_PATH=$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$LIB_DIRS:${LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+
+          export PKG_CONFIG_PATH="$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="$LIB_DIRS:${LD_LIBRARY_PATH}"
+
+          echo "===== INSTALLED WAYLAND ====="
+          pkg-config --modversion wayland-client
+          pkg-config --modversion wayland-server
+          pkg-config --modversion wayland-scanner
+          wayland-scanner --version || true
+
+          test "$(pkg-config --modversion wayland-client)" = "1.24.0"
 
       - name: Build and install Wayland Protocols 1.46
         run: |
           set -eux
+          export PATH="/usr/local/bin:$PATH"
+
+          PC_DIRS="$(find /usr/local -type f -name wayland-client.pc -printf '%h:' | sed 's/:$//')"
+          LIB_DIRS="$(find /usr/local -type f -name 'libwayland-client.so*' -printf '%h:' | sed 's/:$//')"
+
+          test -n "$PC_DIRS"
+          test -n "$LIB_DIRS"
+
+          export PKG_CONFIG_PATH="$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="$LIB_DIRS:${LD_LIBRARY_PATH}"
+
+          wayland-scanner --version
+          pkg-config --modversion wayland-client
+          test "$(pkg-config --modversion wayland-client)" = "1.24.0"
           wget -O wayland-protocols-1.46.tar.xz \
             https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.46/downloads/wayland-protocols-1.46.tar.xz
 
@@ -84,6 +135,8 @@ jobs:
           pkg-config --modversion libinput
           pkg-config --modversion libevdev
           pkg-config --modversion libdrm
+          pkg-config --modversion wayland-protocols
+          test "$(pkg-config --modversion wayland-protocols)" = "1.46"
 
       - name: Fetch Weston 15.0.2
         run: |
@@ -145,21 +198,26 @@ jobs:
           ROOT="$GITHUB_WORKSPACE/stage/opt/installed-wayland"
 
           test -x "$ROOT/bin/weston"
-          file "$ROOT/bin/weston"
-
-          echo "===== INSTALLED FILES ====="
-          find "$ROOT" -type f -print | sort
 
           echo "===== WESTON VERSION ====="
           "$ROOT/bin/weston" --version
 
-          echo "===== ELF DEPENDENCIES ====="
+          echo "===== ELF ARCHITECTURE AND DEPENDENCIES ====="
           find "$ROOT" -type f -print0 |
           while IFS= read -r -d '' f; do
             if file -b "$f" | grep -q ELF; then
               echo
               echo "===== $f ====="
-              lddtree "$f" || true
+              file "$f"
+              readelf -h "$f" | grep -E 'Class:|Machine:'
+
+              readelf -h "$f" |
+                grep -q 'Machine:.*AArch64' || {
+                  echo "ERROR: Non-AArch64 ELF: $f"
+                  exit 1
+                }
+
+              lddtree "$f"
             fi
           done | tee "$GITHUB_WORKSPACE/dependency-report.txt"
 
