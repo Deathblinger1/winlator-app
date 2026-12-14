@@ -50,6 +50,26 @@ jobs:
             libffi-dev \
             libexpat1-dev
 
+      - name: Build and install Wayland Protocols 1.46
+        run: |
+          set -eux
+          wget -O wayland-protocols-1.46.tar.xz \
+            https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.46/downloads/wayland-protocols-1.46.tar.xz
+
+          echo "fd0de056a895fa48bd1aa5f0b8dfeed454101b88bc7e1c61a953422eb71db167  wayland-protocols-1.46.tar.xz" | sha256sum -c -
+
+          tar -xf wayland-protocols-1.46.tar.xz
+          cd wayland-protocols-1.46
+
+          meson setup build --prefix=/usr/local
+          ninja -C build -j2
+          sudo ninja -C build install
+
+          echo "PKG_CONFIG_PATH=/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+
+          pkg-config --modversion wayland-protocols
+          test "$(pkg-config --modversion wayland-protocols)" = "1.46"
+
       - name: Verify native build environment
         run: |
           set -eux
