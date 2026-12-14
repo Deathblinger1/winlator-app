@@ -73,11 +73,11 @@ jobs:
           test -n "$PC_DIRS"
           test -n "$LIB_DIRS"
 
-          echo "PKG_CONFIG_PATH=$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$LIB_DIRS:${LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$LIB_DIRS:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
 
-          export PKG_CONFIG_PATH="$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="$LIB_DIRS:${LD_LIBRARY_PATH}"
+          export PKG_CONFIG_PATH="$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH:-}"
+          export LD_LIBRARY_PATH="$LIB_DIRS:${LD_LIBRARY_PATH:-}"
 
           echo "===== INSTALLED WAYLAND ====="
           pkg-config --modversion wayland-client
@@ -98,8 +98,8 @@ jobs:
           test -n "$PC_DIRS"
           test -n "$LIB_DIRS"
 
-          export PKG_CONFIG_PATH="$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="$LIB_DIRS:${LD_LIBRARY_PATH}"
+          export PKG_CONFIG_PATH="$PC_DIRS:/usr/local/share/pkgconfig:${PKG_CONFIG_PATH:-}"
+          export LD_LIBRARY_PATH="$LIB_DIRS:${LD_LIBRARY_PATH:-}"
 
           wayland-scanner --version
           pkg-config --modversion wayland-client
@@ -116,7 +116,7 @@ jobs:
           ninja -C build -j2
           sudo ninja -C build install
 
-          echo "PKG_CONFIG_PATH=/usr/local/share/pkgconfig:${PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=/usr/local/share/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
 
           pkg-config --modversion wayland-protocols
           test "$(pkg-config --modversion wayland-protocols)" = "1.46"
