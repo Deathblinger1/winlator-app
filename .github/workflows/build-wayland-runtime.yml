@@ -174,11 +174,23 @@ jobs:
             -Dimage-jpeg=false \
             -Dimage-webp=false \
             -Ddemo-clients=false \
+            -Dwcap-decode=false \
             -Dsimple-clients=[] \
             -Dtools=[] \
             -Dtests=false \
             -Ddoc=false \
             -Dperfetto=false
+
+          echo "===== MESON CONFIGURATION ====="
+          meson configure build
+
+          echo "===== DETECTED DEPENDENCIES ====="
+          meson introspect --dependencies build |
+            tee "$GITHUB_WORKSPACE/weston-dependencies.json"
+
+          echo "===== DEPENDENCY DETECTION LOG ====="
+          grep -Ei 'Run-time dependency|Found .*dependency|Dependency .* found' \
+            build/meson-logs/meson-log.txt || true
 
       - name: Build Weston
         working-directory: weston-src
@@ -241,5 +253,6 @@ jobs:
           path: |
             weston-stage-arm64.tar.zst
             dependency-report.txt
+            weston-dependencies.json
           if-no-files-found: error
           retention-days: 14
