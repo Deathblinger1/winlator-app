@@ -58,7 +58,9 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
     }
 
     public void stopEnvironmentComponents() {
-        for (EnvironmentComponent environmentComponent : this) environmentComponent.stop();
+        for (int i = size()-1; i >= 0; i--) {
+            get(i).stop();
+        }
     }
 
     public void onPause() {

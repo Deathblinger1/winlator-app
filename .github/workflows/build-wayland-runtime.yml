@@ -1,0 +1,154 @@
+name: Build ARM64 Wayland Runtime
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Weston 15.0.2 (ARM64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            git \
+            meson \
+            ninja-build \
+            pkg-config \
+            python3 \
+            flex \
+            bison \
+            file \
+            binutils \
+            pax-utils \
+            zstd \
+            libwayland-dev \
+            wayland-protocols \
+            libxkbcommon-dev \
+            libpixman-1-dev \
+            libinput-dev \
+            libevdev-dev \
+            libdrm-dev \
+            libudev-dev \
+            libcairo2-dev \
+            libpango1.0-dev \
+            libffi-dev \
+            libexpat1-dev
+
+      - name: Verify native build environment
+        run: |
+          set -eux
+          uname -m
+          getconf GNU_LIBC_VERSION
+          meson --version
+          ninja --version
+          pkg-config --modversion wayland-server
+          pkg-config --modversion wayland-client
+          pkg-config --modversion pixman-1
+          pkg-config --modversion xkbcommon
+          pkg-config --modversion libinput
+          pkg-config --modversion libevdev
+          pkg-config --modversion libdrm
+
+      - name: Fetch Weston 15.0.2
+        run: |
+          git clone \
+            --depth 1 \
+            --branch 15.0.2 \
+            https://gitlab.freedesktop.org/wayland/weston.git \
+            weston-src
+
+      - name: Configure Weston
+        working-directory: weston-src
+        run: |
+          meson setup build \
+            --prefix=/opt/installed-wayland \
+            --libdir=lib \
+            -Dbackend-default=headless \
+            -Dbackend-headless=true \
+            -Dbackend-drm=false \
+            -Dbackend-pipewire=false \
+            -Dbackend-rdp=false \
+            -Dbackend-vnc=false \
+            -Dbackend-wayland=false \
+            -Dbackend-x11=false \
+            -Drenderer-gl=false \
+            -Drenderer-vulkan=false \
+            -Dxwayland=false \
+            -Dsystemd=false \
+            -Dremoting=false \
+            -Dpipewire=false \
+            -Dshell-desktop=true \
+            -Dshell-ivi=false \
+            -Dshell-kiosk=false \
+            -Dshell-lua=false \
+            -Dcolor-management-lcms=false \
+            -Dimage-jpeg=false \
+            -Dimage-webp=false \
+            -Ddemo-clients=false \
+            -Dsimple-clients=[] \
+            -Dtools=[] \
+            -Dtests=false \
+            -Ddoc=false \
+            -Dperfetto=false
+
+      - name: Build Weston
+        working-directory: weston-src
+        run: |
+          ninja -C build -j2
+
+      - name: Install into staging directory
+        working-directory: weston-src
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/stage"
+          DESTDIR="$GITHUB_WORKSPACE/stage" \
+            meson install -C build
+
+      - name: Inspect installed runtime
+        run: |
+          set -eux
+          ROOT="$GITHUB_WORKSPACE/stage/opt/installed-wayland"
+
+          test -x "$ROOT/bin/weston"
+          file "$ROOT/bin/weston"
+
+          echo "===== INSTALLED FILES ====="
+          find "$ROOT" -type f -print | sort
+
+          echo "===== WESTON VERSION ====="
+          "$ROOT/bin/weston" --version
+
+          echo "===== ELF DEPENDENCIES ====="
+          find "$ROOT" -type f -print0 |
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q ELF; then
+              echo
+              echo "===== $f ====="
+              lddtree "$f" || true
+            fi
+          done | tee "$GITHUB_WORKSPACE/dependency-report.txt"
+
+      - name: Archive staged runtime
+        run: |
+          tar --zstd -cf weston-stage-arm64.tar.zst \
+            -C "$GITHUB_WORKSPACE/stage" .
+
+      - name: Upload build and dependency report
+        uses: actions/upload-artifact@v4
+        with:
+          name: weston-15.0.2-arm64-stage
+          path: |
+            weston-stage-arm64.tar.zst
+            dependency-report.txt
+          if-no-files-found: error
+          retention-days: 14

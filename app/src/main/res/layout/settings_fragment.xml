@@ -430,6 +430,13 @@
                     <View style="@style/FieldSeparator" />
 
                     <CheckBox
+                        android:id="@+id/CBEnableWayland"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/enable_wayland"
+                        android:layout_marginBottom="8dp" />
+
+                    <CheckBox
                         android:id="@+id/CBEnableWineDebug"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"

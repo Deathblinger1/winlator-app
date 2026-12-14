@@ -235,6 +235,7 @@
     <string name="options">Options</string>
     <string name="logs">Logs</string>
     <string name="enable_wine_debug">Enable Wine debug</string>
+    <string name="enable_wayland">Enable experimental Wayland support (incomplete)</string>
     <string name="box64_logs">Box64 Logs</string>
     <string name="export">Export</string>
     <string name="logs_exported_to">Logs exported to</string>

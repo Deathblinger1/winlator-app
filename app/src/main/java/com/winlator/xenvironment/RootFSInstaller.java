@@ -86,7 +86,8 @@ public abstract class RootFSInstaller {
         File[] files = optDir.listFiles();
         if (files != null) {
             for (File file : files) {
-                if (file.getName().equals("installed-wine")) continue;
+                if (file.getName().equals("installed-wine") ||
+                    file.getName().equals("installed-wayland")) continue;
                 FileUtils.delete(file);
             }
         }
