@@ -10,7 +10,6 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream;
-import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream;
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream;
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorOutputStream;
@@ -196,8 +195,7 @@ public abstract class TarCompressorUtils {
         }
 
         try (InputStream source = context.getAssets().open(assetFile);
-             InputStream gzip = new GzipCompressorInputStream(new BufferedInputStream(source));
-             TarArchiveInputStream tar = new TarArchiveInputStream(gzip)) {
+             TarArchiveInputStream tar = new TarArchiveInputStream(source)) {
 
             TarArchiveEntry entry;
             while ((entry = tar.getNextTarEntry()) != null) {

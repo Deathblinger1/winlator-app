@@ -795,7 +795,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             if (mesaOptDir.isDirectory() || mesaOptDir.mkdirs()) {
                 boolean extracted = TarCompressorUtils.extractGzip(
                     this,
-                    "graphics_driver/mesa-winlator-11.3-arm64-egl-complete.tar.gz",
+                    "graphics_driver/mesa-winlator-11.3-arm64-egl-complete.tar",
                     mesaTempDir
                 );
 
