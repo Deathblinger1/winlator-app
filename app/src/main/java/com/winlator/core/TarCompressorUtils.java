@@ -10,6 +10,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream;
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream;
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorOutputStream;
@@ -178,6 +179,75 @@ public abstract class TarCompressorUtils {
             return true;
         }
         catch (IOException e) {
+            return false;
+        }
+    }
+
+
+    public static boolean extractGzip(Context context, String assetFile, File destination) {
+        File root;
+        try {
+            if (!destination.exists() && !destination.mkdirs()) return false;
+            root = destination.getCanonicalFile();
+            if (!root.isDirectory()) return false;
+        }
+        catch (IOException e) {
+            return false;
+        }
+
+        try (InputStream source = context.getAssets().open(assetFile);
+             InputStream gzip = new GzipCompressorInputStream(new BufferedInputStream(source));
+             TarArchiveInputStream tar = new TarArchiveInputStream(gzip)) {
+
+            TarArchiveEntry entry;
+            while ((entry = tar.getNextTarEntry()) != null) {
+                if (!tar.canReadEntryData(entry)) return false;
+
+                String name = entry.getName();
+                if (name == null || name.isEmpty()
+                        || name.startsWith("/")
+                        || name.indexOf('\\') >= 0) return false;
+
+                String[] parts = name.split("/");
+                for (String part : parts) {
+                    if (part.equals("..") || part.equals(".")) return false;
+                }
+
+                if (!entry.isDirectory() && !entry.isFile()) return false;
+                if (entry.isSymbolicLink() || entry.isLink()
+                        || entry.isCharacterDevice() || entry.isBlockDevice()
+                        || entry.isFIFO()) return false;
+
+                File output = new File(root, name);
+                File canonicalOutput = output.getCanonicalFile();
+                String rootPath = root.getPath() + File.separator;
+
+                if (!canonicalOutput.getPath().startsWith(rootPath)) return false;
+
+                if (entry.isDirectory()) {
+                    if (!canonicalOutput.isDirectory() && !canonicalOutput.mkdirs()) return false;
+                    FileUtils.chmod(canonicalOutput, 0755);
+                    continue;
+                }
+
+                File parent = canonicalOutput.getParentFile();
+                if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) return false;
+
+                File canonicalParent = parent.getCanonicalFile();
+                if (!canonicalParent.getPath().equals(root.getPath())
+                        && !canonicalParent.getPath().startsWith(rootPath)) return false;
+
+                try (BufferedOutputStream out = new BufferedOutputStream(
+                        new FileOutputStream(canonicalOutput), StreamUtils.BUFFER_SIZE)) {
+                    if (!StreamUtils.copy(tar, out)) return false;
+                }
+
+                FileUtils.chmod(canonicalOutput, 0644);
+            }
+
+            return true;
+        }
+        catch (IOException | SecurityException e) {
             return false;
         }
     }

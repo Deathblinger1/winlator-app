@@ -782,6 +782,34 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 if (changed || MainActivity.DEBUG_MODE) TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "graphics_driver/gladio-"+DefaultVersion.GLADIO+".tzst", rootDir);
                 break;
         }
+
+        // Install the experimental Mesa package into an isolated directory.
+        File mesaOptDir = new File(rootDir, "opt");
+        File mesaDir = new File(mesaOptDir, "mesa-winlator-11.3-arm64-egl");
+        File mesaTempDir = new File(mesaOptDir, ".mesa-winlator-11.3-arm64-egl.tmp");
+        File mesaZinkDriver = new File(mesaDir, "usr/lib/dri/zink_dri.so");
+
+        if (!mesaZinkDriver.isFile()) {
+            FileUtils.delete(mesaTempDir);
+
+            if (mesaOptDir.isDirectory() || mesaOptDir.mkdirs()) {
+                boolean extracted = TarCompressorUtils.extractGzip(
+                    this,
+                    "graphics_driver/mesa-winlator-11.3-arm64-egl-complete.tar.gz",
+                    mesaTempDir
+                );
+
+                if (extracted) {
+                    FileUtils.delete(mesaDir);
+                    if (!mesaTempDir.renameTo(mesaDir)) {
+                        FileUtils.delete(mesaTempDir);
+                    }
+                }
+                else {
+                    FileUtils.delete(mesaTempDir);
+                }
+            }
+        }
     }
 
     private void showTouchpadHelpDialog() {
