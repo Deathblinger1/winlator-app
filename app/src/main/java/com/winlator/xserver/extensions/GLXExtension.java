@@ -15,9 +15,11 @@ import com.winlator.xconnector.XOutputStream;
 import com.winlator.xconnector.XStreamLock;
 import com.winlator.xserver.Drawable;
 import com.winlator.xserver.Window;
+import com.winlator.xserver.Visual;
 import com.winlator.xserver.XClient;
 import com.winlator.xserver.XServer;
 import com.winlator.xserver.errors.BadAlloc;
+import com.winlator.xserver.errors.BadValue;
 import com.winlator.xserver.errors.BadImplementation;
 import com.winlator.xserver.errors.GLXBadContext;
 import com.winlator.xserver.errors.GLXBadFBConfig;
@@ -50,9 +52,11 @@ public class GLXExtension extends Extension {
         private static final byte DESTROY_GL_CONTEXT = 2;
         private static final byte CREATE_CONTEXT = 3;
         private static final byte DESTROY_CONTEXT = 4;
+        private static final byte GET_VISUAL_CONFIGS = 14;
         private static final byte QUERY_VERSION = 7;
         private static final byte QUERY_EXTENSIONS_STRING = 18;
         private static final byte QUERY_SERVER_STRING = 19;
+        private static final byte CLIENT_INFO = 20;
         private static final byte GET_FB_CONFIGS = 21;
         private static final byte CREATE_CONTEXT_ATTRIBS_ARB = 34;
     }
@@ -206,6 +210,66 @@ public class GLXExtension extends Extension {
         }
     }
 
+    private void getVisualConfigs(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
+        int screen = inputStream.readInt();
+        if (screen != 0) throw new BadValue(screen);
+
+        Visual visual = xServer.pixmapManager.visual;
+
+        final int[] properties = new int[]{
+            visual.id,
+            GLXEnums.GLX_TRUE_COLOR,
+            1,                  // RGBA
+            8, 8, 8, 8,         // Red, green, blue, alpha
+            0, 0, 0, 0,         // Accumulation sizes
+            1,                  // Double buffer
+            0,                  // Stereo
+            32,                 // Buffer size
+            24,                 // Depth size
+            8,                  // Stencil size
+            0,                  // Auxiliary buffers
+            0                   // Level
+        };
+
+        final int numVisuals = 1;
+        final int numProperties = properties.length;
+
+        try (XStreamLock lock = outputStream.lock()) {
+            outputStream.writeByte(RESPONSE_CODE_SUCCESS);
+            outputStream.writeByte((byte)0);
+            outputStream.writeShort(client.getSequenceNumber());
+            outputStream.writeInt(numVisuals * numProperties);
+            outputStream.writeInt(numVisuals);
+            outputStream.writeInt(numProperties);
+            outputStream.writePad(16);
+
+            for (int property : properties) {
+                outputStream.writeInt(property);
+            }
+        }
+    }
+
+    private void clientInfo(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
+        inputStream.readInt();
+        inputStream.readInt();
+        int extensionLength = inputStream.readInt();
+
+        int availableLength = client.getRequestLength() - 12;
+
+        if (extensionLength < 0 || availableLength < 0) {
+            throw new BadValue(extensionLength);
+        }
+
+        long paddedLength = (long)extensionLength + ((-extensionLength) & 3);
+
+        if (paddedLength > availableLength) {
+            throw new BadValue(extensionLength);
+        }
+
+        inputStream.readString8(extensionLength);
+        // ClientInfo is a void request; no reply.
+    }
+
     private void getFBConfigs(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
         inputStream.skip(4);
 
@@ -260,18 +324,44 @@ public class GLXExtension extends Extension {
         if (contextId == 0) throw new GLXBadContext();
         if (fbConfigId != DEFAULT_FBCONFIG_ID) throw new GLXBadFBConfig();
 
+        int remainingLength = client.getRemainingRequestLength();
+
+        if (numAttribs < 0 || (long)numAttribs * 8L != remainingLength) {
+            throw new BadValue(numAttribs);
+        }
+
         int glMajorVersion = 3;
         int glMinorVersion = 3;
+        int contextFlags = 0;
+
         for (int i = 0; i < numAttribs; i++) {
             int name = inputStream.readInt();
             int value = inputStream.readInt();
 
-            if (name == GLXEnums.GLX_CONTEXT_MAJOR_VERSION_ARB) glMajorVersion = value;
-            else if (name == GLXEnums.GLX_CONTEXT_MINOR_VERSION_ARB) glMinorVersion = value;
+            if (name == GLXEnums.GLX_CONTEXT_MAJOR_VERSION_ARB) {
+                glMajorVersion = value;
+            }
+            else if (name == GLXEnums.GLX_CONTEXT_MINOR_VERSION_ARB) {
+                glMinorVersion = value;
+            }
+            else if (name == GLXEnums.GLX_CONTEXT_FLAGS_ARB) {
+                contextFlags = value;
+            }
+            else {
+                throw new BadValue(name);
+            }
         }
 
-        boolean success = glMajorVersion <= 3 && glMinorVersion <= 3;
-        if (success) createGLXContextForClient(client, contextId, shareContext);
+        boolean validVersion =
+                (glMajorVersion == 1 && glMinorVersion >= 0 && glMinorVersion <= 5) ||
+                (glMajorVersion == 2 && glMinorVersion >= 0 && glMinorVersion <= 1) ||
+                (glMajorVersion == 3 && glMinorVersion >= 0 && glMinorVersion <= 3);
+
+        boolean success = validVersion && contextFlags == 0;
+
+        if (success) {
+            createGLXContextForClient(client, contextId, shareContext);
+        }
 
         try (XStreamLock lock = outputStream.lock()) {
             outputStream.writeByte(success ? RESPONSE_CODE_SUCCESS : RESPONSE_CODE_ERROR);
@@ -296,6 +386,12 @@ public class GLXExtension extends Extension {
                 break;
             case ClientOpcodes.DESTROY_CONTEXT:
                 destroyContext(client, inputStream, outputStream);
+                break;
+            case ClientOpcodes.GET_VISUAL_CONFIGS:
+                getVisualConfigs(client, inputStream, outputStream);
+                break;
+            case ClientOpcodes.CLIENT_INFO:
+                clientInfo(client, inputStream, outputStream);
                 break;
             case ClientOpcodes.QUERY_VERSION:
                 queryVersion(client, inputStream, outputStream);
